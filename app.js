@@ -88,23 +88,35 @@ window.loadReport = async () => {
   el("reportMeta").textContent="Last refreshed: "+stamp+" · "+data.vendors.length+" vendor records · "+data.leads.length+" CRM leads.";
   status("Live report loaded from the secured database at "+stamp+".");
 };
+function showWorkspace(isSignedIn) {
+  el("authGate").style.display = isSignedIn ? "none" : "grid";
+  el("workspace").style.display = isSignedIn ? "block" : "none";
+}
 window.signIn = async () => {
-  const email=el("email").value.trim(),password=el("password").value;
-  if(!email||!password){el("authMessage").textContent="Enter founder email and password.";return;}
-  el("authMessage").textContent="Signing in…";
+  const email=el("gateEmail").value.trim(),password=el("gatePassword").value;
+  if(!email||!password){el("gateAuthMessage").textContent="Enter founder email and password.";return;}
+  el("gateSignIn").disabled=true;
+  el("gateAuthMessage").textContent="Signing in securely…";
   const {data,error}=await supabase.auth.signInWithPassword({email,password});
-  if(error){el("authMessage").textContent="Sign-in failed: "+error.message;return;}
-  el("password").value="";el("authBadge").textContent="Signed in";
-  el("authMessage").textContent="Authenticated. Loading founder reports…";await window.loadReport();
+  el("gateSignIn").disabled=false;
+  if(error){el("gateAuthMessage").textContent="Sign-in failed: "+error.message;return;}
+  el("gatePassword").value="";
+  el("authBadge").textContent="Signed in";
+  showWorkspace(true);
+  el("gateAuthMessage").textContent="Authenticated. Loading founder reports…";
+  await window.loadReport();
 };
 window.signOut = async () => {
   await supabase.auth.signOut();report=null;el("authBadge").textContent="Founder sign-in required";
-  el("authMessage").textContent="Signed out.";status("Sign in to load saved data.");
+  el("gateAuthMessage").textContent="You have signed out.";
+  status("Sign in to load saved data.");showWorkspace(false);
 };
+el("founderLoginForm").addEventListener("submit",event=>{event.preventDefault();window.signIn();});
 document.querySelectorAll("[data-page]").forEach(button=>button.addEventListener("click",()=>{
   document.querySelectorAll("[data-page]").forEach(b=>b.classList.toggle("active",b===button));
   document.querySelectorAll(".page").forEach(p=>p.classList.toggle("active",p.id==="page-"+button.dataset.page));
   if(button.dataset.page==="map"&&map)setTimeout(()=>map.invalidateSize(),150);
 }));
 const {data:{session}}=await supabase.auth.getSession();
-if(session){el("authBadge").textContent="Signed in";el("authMessage").textContent="Existing founder session detected.";await window.loadReport();}
+showWorkspace(!!session);
+if(session){el("authBadge").textContent="Signed in";el("gateAuthMessage").textContent="Existing founder session detected.";await window.loadReport();}
