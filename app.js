@@ -115,8 +115,83 @@ el("founderLoginForm").addEventListener("submit",event=>{event.preventDefault();
 document.querySelectorAll("[data-page]").forEach(button=>button.addEventListener("click",()=>{
   document.querySelectorAll("[data-page]").forEach(b=>b.classList.toggle("active",b===button));
   document.querySelectorAll(".page").forEach(p=>p.classList.toggle("active",p.id==="page-"+button.dataset.page));
-  if(button.dataset.page==="map"&&map)setTimeout(()=>map.invalidateSize(),150);
+  if(button.dataset.page==="map"&&map)setTimeout(()=>map.invalidateSize(),150);\n  if(button.dataset.page==="chat")loadChatHistory().catch(e=>{el("chatStatus").textContent="Chat history load failed: "+e.message;});
 }));
 const {data:{session}}=await supabase.auth.getSession();
 showWorkspace(!!session);
 if(session){el("authBadge").textContent="Signed in";el("gateAuthMessage").textContent="Existing founder session detected.";await window.loadReport();}
+
+let activeConversationId = null;
+let chatAgentId = null;
+function addChatBubble(role, content, createdAt = new Date().toISOString()) {
+  const wrap = document.createElement("div");
+  wrap.className = "chat-bubble " + (role === "user" ? "user" : "assistant");
+  const body = document.createElement("div"); body.textContent = content;
+  const meta = document.createElement("div"); meta.className = "chat-meta";
+  meta.textContent = (role === "user" ? "You" : "INDIANMALL AI") + " · " + new Date(createdAt).toLocaleString();
+  wrap.append(body, meta); el("chatMessages").append(wrap);
+  el("chatMessages").scrollTop = el("chatMessages").scrollHeight;
+}
+async function ensureChatConversation(userId) {
+  if (activeConversationId) return activeConversationId;
+  const {data:agent,error:agentError}=await supabase.from("agents").select("id").eq("name","AI CEO / Chief of Staff").single();
+  if(agentError) throw agentError;
+  chatAgentId=agent.id;
+  const {data:conversation,error}=await supabase.from("agent_conversations").insert({agent_id:chatAgentId,user_id:userId,title:"Founder command chat"}).select("id").single();
+  if(error) throw error;
+  activeConversationId=conversation.id;
+  return activeConversationId;
+}
+async function loadChatHistory() {
+  const {data:{session}}=await supabase.auth.getSession();
+  if(!session) return;
+  const {data:conversations,error}=await supabase.from("agent_conversations").select("id,updated_at").eq("user_id",session.user.id).order("updated_at",{ascending:false}).limit(1);
+  if(error) throw error;
+  if(!conversations?.length) return;
+  activeConversationId=conversations[0].id;
+  const {data:messages,error:messageError}=await supabase.from("agent_messages").select("role,content,created_at").eq("conversation_id",activeConversationId).order("created_at");
+  if(messageError) throw messageError;
+  el("chatMessages").innerHTML="";
+  (messages||[]).forEach(m=>addChatBubble(m.role,m.content,m.created_at));
+}
+function requestedCity(text) {
+  const patterns=[
+    /^\s*([A-Z][A-Za-z .'-]{2,45}?)\s+(?:ka|ki|ke|mein|me|market|city)\b/i,
+    /\b(?:in|for|of|from)\s+([A-Z][A-Za-z .'-]{2,45}?)(?:\s+(?:ka|ki|ke|market|vendors?|businesses?|mein|me)\b|[?.!,]|$)/i
+  ];
+  for(const re of patterns){const m=text.match(re);if(m?.[1])return m[1].trim().replace(/\s+/g," ");}
+  return null;
+}
+function isResearchRequest(text){return /research|details|vendor|vendors|business|businesses|market|shops|duk[a]?n|supplier|supermarket|locality|location|map/i.test(text);}
+el("chatForm").addEventListener("submit",async event=>{
+  event.preventDefault();
+  const text=el("chatInput").value.trim(); if(!text)return;
+  const {data:{session}}=await supabase.auth.getSession();
+  if(!session){el("chatStatus").textContent="Founder sign-in required.";return;}
+  el("chatSend").disabled=true; el("chatInput").disabled=true;
+  try{
+    const conversationId=await ensureChatConversation(session.user.id);
+    const {error:userMsgError}=await supabase.from("agent_messages").insert({conversation_id:conversationId,role:"user",content:text});
+    if(userMsgError) throw userMsgError;
+    addChatBubble("user",text); el("chatInput").value="";
+    let reply="";
+    if(isResearchRequest(text)){
+      const city=requestedCity(text);
+      if(!city){
+        reply="Research start karne ke liye city ka naam clearly likho. Main apne aap Chandrapur ya koi default city select nahi karunga.";
+      } else {
+        const {data:job,error:jobError}=await supabase.from("discovery_jobs").insert({city,coverage_mode:"city_grid",categories:[],status:"queued",requested_by:session.user.id,source_name:"Founder chat request"}).select("id,city,status,created_at").single();
+        if(jobError) throw jobError;
+        reply=city+" ke liye research request database mein save ho gayi hai. Job ID: "+job.id+". Status: QUEUED. Important: live web/vendor discovery worker aur AI model abhi connected nahi hain, isliye research abhi execute ya complete nahi hui. Main ise completed ya vendors found nahi dikhaunga.";
+      }
+    } else {
+      reply="Instruction chat history mein save ho gayi hai. Is workspace ka AI reasoning/model connector abhi configure nahi hai, isliye main abhi ise AI analysis ka result batakar mislead nahi karunga. City research ke liye city ka naam aur exact request likho.";
+    }
+    const {error:assistantError}=await supabase.from("agent_messages").insert({conversation_id:conversationId,role:"assistant",content:reply});
+    if(assistantError) throw assistantError;
+    addChatBubble("assistant",reply);
+    await supabase.from("agent_conversations").update({updated_at:new Date().toISOString()}).eq("id",conversationId);
+    el("chatStatus").textContent="Conversation saved. Research job status is shown exactly as stored.";
+  }catch(err){el("chatStatus").textContent="Could not save message: "+(err?.message||String(err));}
+  finally{el("chatSend").disabled=false;el("chatInput").disabled=false;el("chatInput").focus();}
+});
