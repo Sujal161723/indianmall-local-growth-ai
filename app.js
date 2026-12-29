@@ -115,7 +115,8 @@ el("founderLoginForm").addEventListener("submit",event=>{event.preventDefault();
 document.querySelectorAll("[data-page]").forEach(button=>button.addEventListener("click",()=>{
   document.querySelectorAll("[data-page]").forEach(b=>b.classList.toggle("active",b===button));
   document.querySelectorAll(".page").forEach(p=>p.classList.toggle("active",p.id==="page-"+button.dataset.page));
-  if(button.dataset.page==="map"&&map)setTimeout(()=>map.invalidateSize(),150);\n  if(button.dataset.page==="chat")loadChatHistory().catch(e=>{el("chatStatus").textContent="Chat history load failed: "+e.message;});
+  if(button.dataset.page==="map"&&map)setTimeout(()=>map.invalidateSize(),150);
+  if(button.dataset.page==="chat")loadChatHistory().catch(e=>{el("chatStatus").textContent="Chat history load failed: "+e.message;});
 }));
 const {data:{session}}=await supabase.auth.getSession();
 showWorkspace(!!session);
