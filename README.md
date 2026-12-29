@@ -11,6 +11,9 @@ Founder-facing workspace for local market expansion, vendor discovery records, g
 - Vendor map plots stored latitude/longitude only.
 - Vendor CRM table with source links and verification status.
 - Agent registry/status view.
+- Founder AI chat with persistent Supabase conversation history.
+- Secure Supabase Edge Function orchestrator: parses explicit city research requests with OpenAI and discovers source-backed Google Places listings.
+- Discovery jobs and vendor source observations are persisted; only returned Google Places coordinates are mapped.
 
 ## Backend
 - Supabase project: `indianmall-ai-company` (`ap-south-1`).
