@@ -175,17 +175,20 @@ el("chatForm").addEventListener("submit",async event=>{
     if(userMsgError) throw userMsgError;
     addChatBubble("user",text); el("chatInput").value="";
     let reply="";
-    if(isResearchRequest(text)){
-      const city=requestedCity(text);
-      if(!city){
-        reply="Research start karne ke liye city ka naam clearly likho. Main apne aap Chandrapur ya koi default city select nahi karunga.";
-      } else {
-        const {data:job,error:jobError}=await supabase.from("discovery_jobs").insert({city,coverage_mode:"city_grid",categories:[],status:"queued",requested_by:session.user.id,source_name:"Founder chat request"}).select("id,city,status,created_at").single();
-        if(jobError) throw jobError;
-        reply=city+" ke liye research request database mein save ho gayi hai. Job ID: "+job.id+". Status: QUEUED. Important: live web/vendor discovery worker aur AI model abhi connected nahi hain, isliye research abhi execute ya complete nahi hui. Main ise completed ya vendors found nahi dikhaunga.";
-      }
+    const {data:orchestrated,error:orchestratorError}=await supabase.functions.invoke("indianmall-chat-orchestrator",{body:{message:text}});
+    if(orchestratorError){
+      const details=orchestratorError.context?.body || orchestratorError.message;
+      reply="AI request failed: "+(typeof details==="string"?details:JSON.stringify(details));
     } else {
-      reply="Instruction chat history mein save ho gayi hai. Is workspace ka AI reasoning/model connector abhi configure nahi hai, isliye main abhi ise AI analysis ka result batakar mislead nahi karunga. City research ke liye city ka naam aur exact request likho.";
+      reply=orchestrated?.message || "Request processed.";
+      if(orchestrated?.status==="completed"){
+        reply += "\\n\\nJob ID: "+orchestrated.job_id+" · Saved vendors: "+orchestrated.result_count+".";
+        await window.loadReport();
+      } else if(orchestrated?.status==="needs_configuration"){
+        reply += "\\n\\nRequired server secrets: OPENAI_API_KEY and GOOGLE_PLACES_API_KEY. No city research was run.";
+      } else if(orchestrated?.status==="failed"){
+        reply += "\\n\\nJob ID: "+(orchestrated.job_id||"—");
+      }
     }
     const {error:assistantError}=await supabase.from("agent_messages").insert({conversation_id:conversationId,role:"assistant",content:reply});
     if(assistantError) throw assistantError;
