@@ -178,7 +178,13 @@ el("chatForm").addEventListener("submit",async event=>{
     let reply="";
     const {data:orchestrated,error:orchestratorError}=await supabase.functions.invoke("indianmall-chat-orchestrator",{body:{message:text}});
     if(orchestratorError){
-      const details=orchestratorError.context?.body || orchestratorError.message;
+      let details=orchestratorError.message || "Unknown function error";
+      try {
+        if (orchestratorError.context && typeof orchestratorError.context.json === "function") {
+          const payload = await orchestratorError.context.json();
+          details = payload?.details || payload?.error || payload?.message || JSON.stringify(payload);
+        }
+      } catch (_) {}
       reply="AI request failed: "+(typeof details==="string"?details:JSON.stringify(details));
     } else {
       reply=orchestrated?.message || "Request processed.";
