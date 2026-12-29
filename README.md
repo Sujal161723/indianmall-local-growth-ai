@@ -33,3 +33,6 @@ This is a static site. Import this repository into Vercel with the project root 
 
 ## Local preview
 Open `index.html` using a static web server. Module imports require internet access for Supabase JS and Leaflet CDN resources.
+
+## Deployment
+Production deployments are triggered from the `main` branch through the connected Vercel Git integration.
